@@ -1,120 +1,117 @@
-// Stack commands — thin delegation to `@morojs/stacks/cli` (the pre-wired
-// application stacks). The heavy lifting (catalog, scaffold, eject) lives in the
-// `@morojs/stacks` package; this just surfaces it through the MoroJS CLI.
+// Stack commands: thin delegation to `@morojs/stacks/cli`, the package that creates and
+// manages projects made of modules. It owns the argument parser, the prompts, the output
+// and the exit codes; this file only hands it the arguments.
 //
 // `@morojs/stacks` is an OPTIONAL peer of the CLI and is ESM, so it's loaded via a
 // true dynamic import (the `Function` indirection keeps it a real `import()` even
-// though this file compiles to CommonJS). A friendly hint is shown if it's absent.
-import { createFrameworkLogger } from '../logger';
+// though this file compiles to CommonJS). When it is not installed next to the CLI,
+// which is the normal case under `npx @morojs/cli`, the command runs through `npx`
+// instead, so `npx @morojs/cli init my-app --stack saas` works with nothing set up.
+
+import { spawn } from 'child_process';
 
 // Bypass TS's CommonJS transpilation of import() so we get a native ESM import.
-const dynamicImport = new Function('specifier', 'return import(specifier)') as (
-  specifier: string
-) => Promise<any>;
+const dynamicImport = new Function('specifier', 'return import(specifier)') as StacksLoader;
 
-async function loadStacksCli(): Promise<any> {
-  try {
-    return await dynamicImport('@morojs/stacks/cli');
-  } catch {
-    throw new Error(
-      'Stack commands require the @morojs/stacks package.\n' +
-        'Install it with: npm install @morojs/stacks'
-    );
-  }
-}
+export type StacksLoader = (specifier: string) => Promise<any>;
 
-export interface StackNewOptions {
-  stack?: string;
-  runtime?: string;
+/** Runs `@morojs/stacks` through npx with the terminal attached; resolves with its exit code. */
+export type StacksRunner = (argv: string[]) => Promise<number>;
+
+const runThroughNpx: StacksRunner = argv =>
+  new Promise((resolve, reject) => {
+    const child = spawn('npx', ['--yes', '@morojs/stacks', ...argv], {
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
+    child.on('error', reject);
+    child.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
+  });
+
+export interface StackCreateOptions {
+  stack: string;
   database?: string;
+  modules?: string;
   packageManager?: string;
-  force?: boolean;
+  registry?: string;
+  install?: boolean;
   link?: boolean;
+  linkMoro?: string;
+  linkClient?: string;
 }
 
-export interface StackEjectOptions {
-  dir?: string;
+export interface StackAddOptions {
+  registry?: string;
+  /** Swap a provider: the installed provider of the same capability is removed in the same step. */
+  replace?: boolean;
   force?: boolean;
+  install?: boolean;
+  dir?: string;
 }
+
+const flag = (name: string, value: string | undefined): string[] =>
+  value ? [`--${name}`, value] : [];
 
 export class StackCommands {
-  private logger = createFrameworkLogger('Stack');
+  constructor(
+    private readonly load: StacksLoader = dynamicImport,
+    private readonly npx: StacksRunner = runThroughNpx
+  ) {}
 
-  async list(): Promise<void> {
-    const cli = await loadStacksCli();
-    console.log(cli.formatStackList());
-  }
-
-  async describe(name: string): Promise<void> {
-    const cli = await loadStacksCli();
-    console.log(cli.formatStackDescription(name));
-  }
-
-  async create(projectName: string, options: StackNewOptions): Promise<void> {
-    if (!options.stack) {
-      throw new Error('Missing --stack <stack>. Run `morojs-cli stack list` to see options.');
+  /**
+   * Runs the companion's own command line with `argv` and returns its exit code. An installed
+   * `@morojs/stacks` is used directly; without one the same arguments go to `npx @morojs/stacks`.
+   */
+  async run(argv: string[]): Promise<number> {
+    let cli: { run(argv: string[], io?: { programName?: string }): Promise<number> };
+    try {
+      cli = await this.load('@morojs/stacks/cli');
+    } catch {
+      try {
+        return await this.npx(argv);
+      } catch {
+        throw new Error(
+          'Stack commands require the @morojs/stacks package, and npx could not run it.\n' +
+            'Install it with: npm install -g @morojs/stacks (or add it to your project with npm install --save-dev @morojs/stacks)'
+        );
+      }
     }
-    const cli = await loadStacksCli();
-    const outcome = await cli.scaffoldStack({
+    // The companion prints command lines in its usage and hints; show the one the user typed.
+    return cli.run(argv, { programName: 'morojs-cli stack' });
+  }
+
+  /** `init <name> --stack <stack>`: creates a project from a stack. */
+  create(projectName: string, options: StackCreateOptions): Promise<number> {
+    return this.run([
+      'create',
       projectName,
-      stack: options.stack,
-      runtime: options.runtime,
-      database: options.database,
-      packageManager: options.packageManager,
-      force: Boolean(options.force),
-      link: Boolean(options.link),
-    });
-
-    const pm = options.packageManager || 'npm';
-    this.logger.info(`Scaffolded "${outcome.stack}" stack into ${outcome.projectDir}`);
-    console.log('\nNext steps:');
-    console.log(`  cd ${projectName === '.' ? '.' : projectName}`);
-    console.log(`  ${pm} install`);
-    console.log(`  ${pm} run dev\n`);
-    if (outcome.postInstallNotes?.length) {
-      console.log('Notes:');
-      for (const note of outcome.postInstallNotes) console.log(`  • ${note}`);
-      console.log('');
-    }
+      ...flag('stack', options.stack),
+      ...flag('database', options.database),
+      ...flag('modules', options.modules),
+      ...flag('pm', options.packageManager),
+      ...flag('registry', options.registry),
+      ...(options.install === false ? ['--no-install'] : []),
+      ...(options.link ? ['--link'] : []),
+      ...flag('link-moro', options.linkMoro),
+      ...flag('link-client', options.linkClient),
+    ]);
   }
 
-  async modules(): Promise<void> {
-    const cli = await loadStacksCli();
-    console.log(cli.formatModuleList());
+  /** `add <module...>`: adds modules to the current project. */
+  add(modules: string[], options: StackAddOptions = {}): Promise<number> {
+    return this.run([
+      ...flag('cwd', options.dir),
+      'add',
+      ...modules,
+      ...flag('registry', options.registry),
+      ...(options.replace ? ['--replace'] : []),
+      ...(options.force ? ['--force'] : []),
+      ...(options.install === false ? ['--no-install'] : []),
+    ]);
   }
 
-  async add(name: string, options: { dir?: string; force?: boolean }): Promise<void> {
-    const cli = await loadStacksCli();
-    const outcome = await cli.addModule({
-      module: name,
-      projectDir: options.dir,
-      force: Boolean(options.force),
-    });
-    this.logger.info(`Added "${name}" module`);
-    for (const file of outcome.written) console.log(`  • ${file}`);
-    if (outcome.wired) console.log('  • src/index.ts (wired)');
-    if (Object.keys(outcome.dependencies).length) {
-      console.log(
-        `\nNew dependencies: ${Object.keys(outcome.dependencies).join(', ')} — run install.`
-      );
-    }
-    console.log('');
-    for (const note of outcome.notes) console.log(`  ${note}`);
-    console.log('');
-  }
-
-  async eject(name: string, options: StackEjectOptions): Promise<void> {
-    const cli = await loadStacksCli();
-    const outcome = await cli.ejectStack({
-      stack: name,
-      projectDir: options.dir,
-      force: Boolean(options.force),
-    });
-    this.logger.info(`Ejected "${name}" into your project`);
-    for (const file of outcome.written) console.log(`  • ${file}`);
-    if (outcome.rewiredEntry) console.log(`  • ${outcome.rewiredEntry} (import rewired)`);
-    console.log('');
-    for (const note of outcome.notes) console.log(`  ${note}`);
-    console.log('');
+  /** `modules`: lists the modules and stacks of the configured registries. */
+  modules(options: { registry?: string } = {}): Promise<number> {
+    return this.run(['list', ...flag('registry', options.registry)]);
   }
 }

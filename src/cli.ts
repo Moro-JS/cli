@@ -142,7 +142,7 @@ For full examples: https://morojs.com/cli`
     )
     .option(
       '-d, --database <type>',
-      'Database adapter (mysql|postgresql|sqlite|mongodb|redis|drizzle|none)'
+      'Database adapter (mysql|postgresql|sqlite|mongodb|redis|drizzle|none); with --stack: postgres|mysql'
     )
     .option(
       '-f, --features <features>',
@@ -154,7 +154,19 @@ For full examples: https://morojs.com/cli`
       'Validation library (zod|joi|yup|class-validator|multiple)'
     )
     .option('-t, --template <template>', 'Project template (api|fullstack|microservice)')
-    .option('-s, --stack <stack>', 'Scaffold from a pre-wired @morojs/stacks stack (api|saas|edge)')
+    .option(
+      '-s, --stack <stack>',
+      'Create the project from a stack of @morojs/stacks (see `morojs-cli modules` for the available stacks)'
+    )
+    .option('--modules <list>', 'With --stack: comma-separated modules to install')
+    .option('--pm <pm>', 'With --stack: package manager (same as --package-manager)')
+    .option(
+      '--registry <url|path|bundled>',
+      'With --stack: registry to read modules and stacks from'
+    )
+    .option('--no-install', 'With --stack: skip dependency installation')
+    .option('--link-moro <dir>', 'With --stack: use a local checkout of @morojs/moro')
+    .option('--link-client <dir>', 'With --stack: use a local checkout of @morojs/client')
     .option(
       '-p, --package-manager <pm>',
       'Package manager to use for install scripts (npm|yarn|pnpm) [auto-detected]'
@@ -164,21 +176,36 @@ For full examples: https://morojs.com/cli`
     .option('--dry-run', 'Print what would be created without writing any files')
     .option('--skip-git', 'Skip Git repository initialization')
     .option('--skip-install', 'Skip dependency installation')
-    .option('--link', 'With --stack: link @morojs/stacks from disk (pre-publish testing)')
+    .option('--link', 'With --stack: use local checkouts of @morojs/stacks, moro and client')
     .action(
       withErrorHandling(
         'Init',
-        async (projectName: string, options: ProjectInitOptions & { stack?: string }) => {
-          // `--stack` delegates to the @morojs/stacks scaffolder (the curated,
-          // tested evolution of feature flags). Everything else uses the classic flow.
+        async (
+          projectName: string,
+          options: ProjectInitOptions & {
+            stack?: string;
+            modules?: string;
+            pm?: string;
+            registry?: string;
+            install?: boolean;
+            link?: boolean;
+            linkMoro?: string;
+            linkClient?: string;
+          }
+        ) => {
+          // `--stack` hands the project over to @morojs/stacks. Everything else uses
+          // the classic flow.
           if (options.stack) {
-            await new StackCommands().create(projectName, {
+            process.exitCode = await new StackCommands().create(projectName, {
               stack: options.stack,
-              runtime: options.runtime,
               database: options.database,
-              packageManager: options.packageManager,
-              force: options.force,
-              link: (options as { link?: boolean }).link,
+              modules: options.modules,
+              packageManager: options.pm ?? options.packageManager,
+              registry: options.registry,
+              install: options.install === false || options.skipInstall ? false : undefined,
+              link: options.link,
+              linkMoro: options.linkMoro,
+              linkClient: options.linkClient,
             });
             return;
           }
@@ -188,96 +215,63 @@ For full examples: https://morojs.com/cli`
       )
     );
 
-  // -- Modules (add functional features to a project) --------------------
+  // -- Modules and stacks (@morojs/stacks) -------------------------------
   program
-    .command('add <module>')
-    .description('Add a functional module (e.g. auth) to your project')
+    .command('add <module...>')
+    .description('Add modules (from @morojs/stacks registries) to the current project')
     .option('--dir <dir>', 'Project directory [default: current directory]')
-    .option('--force', 'Overwrite an already-added module')
+    .option('--registry <url|path|bundled>', 'Registry to install from')
+    .option('--replace', 'Swap providers: remove the installed provider of the same capability')
+    .option('--force', 'Reinstall modules that are already installed')
+    .option('--no-install', "Skip the package manager's install")
     .action(
-      withErrorHandling('Add', async (name: string, options: { dir?: string; force?: boolean }) => {
-        await new StackCommands().add(name, options);
-      })
+      withErrorHandling(
+        'Add',
+        async (
+          modules: string[],
+          options: {
+            dir?: string;
+            registry?: string;
+            replace?: boolean;
+            force?: boolean;
+            install?: boolean;
+          }
+        ) => {
+          process.exitCode = await new StackCommands().add(modules, options);
+        }
+      )
     );
 
   program
     .command('modules')
-    .description('List the addable modules')
+    .description('List the modules and stacks of the configured registries')
+    .option('--registry <url|path|bundled>', 'Registry to list instead of the configured one')
     .action(
-      withErrorHandling('Modules', async () => {
-        await new StackCommands().modules();
+      withErrorHandling('Modules', async (options: { registry?: string }) => {
+        process.exitCode = await new StackCommands().modules(options);
       })
     );
 
-  // -- Stacks (pre-wired application compositions) -----------------------
-  const stackCmd = program
-    .command('stack')
-    .description('Pre-wired application stacks (@morojs/stacks)');
-
-  stackCmd
-    .command('list')
-    .description('List the available stacks')
-    .action(
-      withErrorHandling('Stack', async () => {
-        await new StackCommands().list();
-      })
-    );
-
-  stackCmd
-    .command('describe <name>')
-    .description('Show what a stack composes, its options and peer deps')
-    .action(
-      withErrorHandling('Stack', async (name: string) => {
-        await new StackCommands().describe(name);
-      })
-    );
-
-  stackCmd
-    .command('new <project-name>')
-    .description('Scaffold a new project from a stack')
-    .option(
-      '-s, --stack <stack>',
-      'Stack to use (api|saas|edge). Add features with: morojs add <auth|billing|tenancy|jobs|graphql|realtime>'
+  program
+    .command('stack [args...]')
+    .description(
+      'Run a @morojs/stacks command: create, add, remove, gen, dev, migrate, status, diff, build, test, pack, update, doctor, list, deploy images, registry build'
     )
-    .option(
-      '-r, --runtime <type>',
-      'Runtime adapter (node|vercel-edge|aws-lambda|cloudflare-workers)'
+    .helpOption(false)
+    .allowUnknownOption()
+    .allowExcessArguments()
+    .addHelpText(
+      'after',
+      `
+Everything after "stack" goes to @morojs/stacks unchanged; "stack --help" shows its commands.
+Examples:
+  morojs-cli stack create my-app --database postgres --stack saas
+  morojs-cli stack gen --check`
     )
-    .option('-d, --database <type>', 'Database (postgres|mysql|sqlite|mongodb|none)')
-    .option('-p, --package-manager <pm>', 'Package manager (npm|yarn|pnpm)')
-    .option('--force', 'Overwrite a non-empty target directory')
-    .option('--link', 'Link @morojs/stacks from disk instead of npm (pre-publish testing)')
     .action(
-      withErrorHandling(
-        'Stack',
-        async (
-          projectName: string,
-          options: {
-            stack?: string;
-            runtime?: string;
-            database?: string;
-            packageManager?: string;
-            force?: boolean;
-            link?: boolean;
-          }
-        ) => {
-          await new StackCommands().create(projectName, options);
-        }
-      )
-    );
-
-  stackCmd
-    .command('eject <name>')
-    .description("Expand a stack's preset wiring into your own source")
-    .option('--dir <dir>', 'Project directory [default: current directory]')
-    .option('--force', 'Overwrite existing ejected files')
-    .action(
-      withErrorHandling(
-        'Stack',
-        async (name: string, options: { dir?: string; force?: boolean }) => {
-          await new StackCommands().eject(name, options);
-        }
-      )
+      withErrorHandling('Stack', async (args: string[]) => {
+        process.exitCode = await new StackCommands().run(args);
+      })
     );
 
   // -- Module Generation -------------------------------------------------

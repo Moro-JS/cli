@@ -104,6 +104,36 @@ Every module gets `types.ts`, `schemas.ts` (Zod), `config.ts`, `actions.ts`, `ro
 
 The routes are served under `/api/v1.0.0/<name>` and keep their records in memory until you replace `collection()` in `actions.ts` with your own database queries.
 
+### Stacks and Modules
+
+Projects made of installable modules (an API app, a web app and modules such as sign-in or billing) are created and managed by the optional [`@morojs/stacks`](https://www.npmjs.com/package/@morojs/stacks) package. A stack is a saved selection of modules. Without the package installed, these commands print how to install it.
+
+```bash
+# Create a project from a stack (without --database, you are asked when the terminal is interactive)
+npx @morojs/cli init my-app --stack <stack> --database postgres
+  --modules <list>             Comma-separated modules to install
+  --pm <pm>                    Package manager (pnpm|npm)
+  --registry <url|path|bundled>  Registry to read modules and stacks from
+  --no-install                 Skip dependency installation
+  --link, --link-moro <dir>, --link-client <dir>   Use local checkouts
+
+# Add modules to the current project
+npx @morojs/cli add <module...>
+
+# List the modules and stacks of the configured registries
+npx @morojs/cli modules
+```
+
+`init` without `--stack` is the classic project generator described above.
+
+Every `@morojs/stacks` command is also available as `stack <command>`, with the same flags and output, and its exit code becomes the CLI's exit code: `create`, `add`, `remove`, `gen`, `dev`, `migrate`, `status`, `diff`, `build`, `test`, `pack`, `update`, `doctor`, `list`, `deploy images` and `registry build`.
+
+```bash
+npx @morojs/cli stack --help
+npx @morojs/cli stack gen --check
+npx @morojs/cli stack doctor
+```
+
 ### Configuration
 
 ```bash
