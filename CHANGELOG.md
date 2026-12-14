@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.5.0
+
+### Added
+
+- **`stack <command>` runs any `@morojs/stacks` command** — everything after `stack` goes to the Stacks tool unchanged, with its flags, its output and its exit code: `create`, `add`, `remove`, `gen`, `dev`, `migrate`, `status`, `diff`, `build`, `test`, `pack`, `update`, `doctor`, `list`, `deploy images` and `registry build`. `stack --help` shows that tool's own help.
+- **`add` takes several modules and can swap a provider** — `add <module...>` installs modules into the current Stacks project from the configured registry, a URL or a path. `--registry <url|path|bundled>` chooses the registry, `--replace` swaps the installed provider of the same capability in one step (for example `add mail-resend --replace`), `--dir <dir>` names the project and `--no-install` skips the package manager's install.
+- **`init --stack` creates a Stacks 1.0 project** — `init my-app --stack saas --database postgres|mysql|sqlite` hands the project to `@morojs/stacks`, with `--modules <list>`, `--pm pnpm|npm`, `--registry`, `--no-install` and `--link`, `--link-moro <dir>`, `--link-client <dir>` for local checkouts.
+
+### Changed
+
+- **The Stacks commands run on `@morojs/stacks` 1.0, installed or not** — the optional peer range is now `>=1.0.0`. A copy installed next to the CLI is used directly. Without one, the same arguments go to `npx @morojs/stacks`, so `npx @morojs/cli init my-app --stack saas --database sqlite` works with nothing installed beforehand.
+- **`modules` lists what the configured registries hold** — modules, providers and stacks with their versions, marking the ones installed in the current project.
+
+### Upgrade notes
+
+- `stack list`, `stack describe` and `stack new` are no longer commands of their own. `stack list` still works, as the Stacks tool's `list`; `stack new` is `init <name> --stack <stack>` or `stack create`; there is no `describe`, and `modules` shows what a stack contains. These commands needed `@morojs/stacks`, which had no published version before 1.0.0, so no installed CLI could run them.
+- `init --stack edge` is gone with the stack of that name. The stacks are `api` and `saas`.
+- `init` without `--stack` is unchanged.
+
 ## v1.4.0
 
 ### Changed

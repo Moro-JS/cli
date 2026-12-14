@@ -1,6 +1,6 @@
 {
   "name": "@morojs/cli",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "MoroJS Framework - Comprehensive Development Toolkit",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -70,7 +70,7 @@
     "node": ">=20.0.0"
   },
   "peerDependencies": {
-    "@morojs/stacks": ">=0.1.0"
+    "@morojs/stacks": ">=1.0.0"
   },
   "peerDependenciesMeta": {
     "@morojs/stacks": {
