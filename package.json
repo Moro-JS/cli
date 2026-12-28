@@ -96,7 +96,7 @@
     "winston": "^3.11.0"
   },
   "devDependencies": {
-    "@morojs/moro": "^1.7.28",
+    "@morojs/moro": "^1.9.10",
     "@types/figlet": "^1.5.8",
     "@types/fs-extra": "^11.0.4",
     "@types/inquirer": "^9.0.7",
