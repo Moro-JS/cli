@@ -90,14 +90,14 @@ describe('ProjectInitializer scaffold output', () => {
 
       // Root registrar registers welcome and fans out to the health subfolder.
       const root = await read('edge-routes', 'src', 'routes', 'index.ts');
-      expect(root).toContain('export function registerRoutes(app: any)');
+      expect(root).toContain('export function registerRoutes(app: Moro)');
       expect(root).toContain(
         `import { registerRoutes as registerHealthRoutes } from './health/index.js';`
       );
       expect(root).toContain('registerHealthRoutes(app);');
 
       const health = await read('edge-routes', 'src', 'routes', 'health', 'index.ts');
-      expect(health).toContain('export function registerRoutes(app: any)');
+      expect(health).toContain('export function registerRoutes(app: Moro)');
       expect(health).toContain(`app.get('/health')`);
     });
   });
@@ -260,7 +260,7 @@ describe('ProjectInitializer scaffold output', () => {
       expect(authSrc).toContain(`import { getAuthSecret } from './auth-secret.js';`);
       // Resolved once at the top of setupAuth so a bad secret stops the boot.
       expect(authSrc).toMatch(
-        /export async function setupAuth\(app: any\): Promise<void> \{\n(\s*\/\/.*\n)*\s*const secret = getAuthSecret\(\);/
+        /export async function setupAuth\(app: Moro\): Promise<void> \{\n(\s*\/\/.*\n)*\s*const secret = getAuthSecret\(\);/
       );
       expect(authSrc.match(/getAuthSecret\(\)/g)).toHaveLength(2); // comment + call
 

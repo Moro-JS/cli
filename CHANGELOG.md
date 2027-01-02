@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.5.1
+
+### Changed
+
+- **Generated code keeps its types** — the routes `init` writes no longer declare `req: any`, and `setupAuth`, `setupWebSockets` and `registerRoutes` take the app as `Moro`. With `@morojs/moro` 1.9.12 the request in a handler is typed from the route's path and schemas, so a new project gets completion and errors from the first route on.
+- **New projects ask for `@morojs/moro` `^1.9.0`, not `latest`** — they still start on the newest 1.x release, and an install later on cannot bring in a new major version by itself.
+- **The start of a generated app is logged once** — `src/index.ts` no longer prints the server, WebSocket and docs URLs itself, because the framework does.
+
+### Upgrade notes
+
+- Commands and options are unchanged. Projects you have already generated keep their files.
+- To make the same change in an existing project, replace `"@morojs/moro": "latest"` in its `package.json` with `"^1.9.0"`, and remove `: any` from `req` in your route handlers.
+
 ## v1.5.0
 
 ### Added
