@@ -191,7 +191,7 @@ ${databaseComment}
 import {
 ${frameworkImports.map(name => `  ${name}`).join(',\n')}
 } from '@morojs/moro';
-import type { AuthProvider } from '@morojs/moro';
+import type { AuthProvider, Moro } from '@morojs/moro';
 import { memoryAdapter } from 'better-auth/adapters/memory';${
     wired ? `\nimport { getMigrations } from 'better-auth/db/migration';` : ''
   }
@@ -201,7 +201,7 @@ const logger = createFrameworkLogger('Auth');
 
 ${OAUTH_PROVIDERS_FUNCTION}
 
-export async function setupAuth(app: any): Promise<void> {
+export async function setupAuth(app: Moro): Promise<void> {
   // Resolve the signing secret once, while the app boots. getAuthSecret() throws
   // when AUTH_SECRET is unset or still a placeholder, so a misconfigured
   // deployment fails at startup instead of signing sessions with a known key.
@@ -238,7 +238,7 @@ ${migrations}
     .describe('Get the signed-in user')
     .tag('Authentication')
     .before(requireAuth())
-    .handler(async (req: any) => {
+    .handler(async req => {
       return {
         success: true,
         user: req.auth.user
@@ -250,7 +250,7 @@ ${migrations}
     .describe('Admin role required')
     .tag('Authentication')
     .before(requireAdmin())
-    .handler(async (req: any) => {
+    .handler(async req => {
       return {
         success: true,
         message: 'Admin access granted',

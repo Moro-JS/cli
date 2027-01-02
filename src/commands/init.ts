@@ -179,6 +179,9 @@ export function buildEquivalentCommand(projectName: string, config: ResolvedConf
   return ['npx @morojs/cli init', projectName, ...flags].join(' ');
 }
 
+// What a generated project asks for: the newest release of this major version
+const MORO_RANGE = '^1.9.0';
+
 export class ProjectInitializer {
   private logger = createFrameworkLogger('ProjectInitializer');
 
@@ -626,7 +629,8 @@ export class ProjectInitializer {
         }),
       },
       dependencies: {
-        '@morojs/moro': 'latest',
+        // A range and not 'latest': an install next year must not bring a new major
+        '@morojs/moro': MORO_RANGE,
         ...(isNode && { dotenv: DOTENV_VERSION, tsx: TSX_VERSION }),
         // The driver src/database/index.ts imports (see utils/database-templates).
         ...dbPackages.dependencies,
@@ -764,7 +768,7 @@ export class ProjectInitializer {
     // Named imports from the framework – only pull in what's used. cors,
     // compression and logging are NOT passed to createApp(): they're read from
     // moro.config.ts automatically, so passing them here would be redundant.
-    const moroImports = [createFn, 'logger'];
+    const moroImports = [createFn];
     if (wsAdapterActive) moroImports.push('SocketIOAdapter', 'WSAdapter');
 
     // Import lines, in order: framework then local (feature-gated).
@@ -870,22 +874,12 @@ app.enableDocs({
     );
 
     if (config.runtime === 'node') {
-      const startLogs: string[] = [
-        `  logger.info(\`${cap} server running!\`);`,
-        '  logger.info(`HTTP: http://${HOST}:${PORT}`);',
-      ];
-      if (hasWebSocket) startLogs.push('  logger.info(`WebSocket: ws://${HOST}:${PORT}`);');
-      if (config.features.includes('docs')) {
-        startLogs.push('  logger.info(`Docs: http://${HOST}:${PORT}/docs`);');
-      }
-
       sections.push(`// Start server (Node.js only)
 const PORT = appConfig.server?.port || 3000;
 const HOST = appConfig.server?.host || 'localhost';
 
-app.listen(PORT, HOST, () => {
-${startLogs.join('\n')}
-});`);
+// Logs the URLs it serves once it is up
+app.listen(PORT, HOST);`);
     } else {
       sections.push(`// Export handler for ${config.runtime}\nexport default app.getHandler();`);
     }
@@ -919,7 +913,7 @@ ${startLogs.join('\n')}
 ${pad}app.get('/health')
 ${p2}.describe('Health check endpoint to verify API status')
 ${p2}.tag('System')
-${p2}.handler(async (req: any, res: HttpResponse) => {
+${p2}.handler(async () => {
 ${p3}return {
 ${indentJoin(healthFields, p3 + '  ')}
 ${p3}};
@@ -938,7 +932,7 @@ ${p2}});`;
 ${pad}app.get('/')
 ${p2}.describe('Welcome endpoint with API information')
 ${p2}.tag('General')
-${p2}.handler(async (req: any, res: HttpResponse) => {
+${p2}.handler(async () => {
 ${p3}return {
 ${p3}  success: true,
 ${p3}  message: 'Welcome to your MoroJS ${config.template}!',
@@ -964,7 +958,6 @@ ${p2}});`;
 // created by createApp(). Drop another file here, or a subfolder like ./health,
 // and it's picked up automatically — no wiring needed in src/index.ts.
 import { getApp } from '@morojs/moro';
-import type { HttpResponse } from '@morojs/moro';
 
 const app = getApp();
 
@@ -976,7 +969,6 @@ ${renderWelcome('')}
 // like a top-level route file. As the API grows, keep a feature's routes (and
 // its schemas/handlers) together under one folder.
 import { getApp } from '@morojs/moro';
-import type { HttpResponse } from '@morojs/moro';
 
 const app = getApp();
 
@@ -988,9 +980,9 @@ ${renderHealth('')}
       healthContent = `// Health Routes (subfolder example)
 //
 // Registered via registerRoutes(app), called from ../index.ts.
-import type { HttpResponse } from '@morojs/moro';
+import type { Moro } from '@morojs/moro';
 
-export function registerRoutes(app: any): void {
+export function registerRoutes(app: Moro): void {
 ${renderHealth('  ')}
 }
 `;
@@ -999,10 +991,10 @@ ${renderHealth('  ')}
 // Registered from src/index.ts via registerRoutes(app). Non-Node runtimes can't
 // scan the filesystem, so add a route subfolder (like ./health) and call its
 // registrar here to wire it up.
-import type { HttpResponse } from '@morojs/moro';
+import type { Moro } from '@morojs/moro';
 import { registerRoutes as registerHealthRoutes } from './health/index.js';
 
-export function registerRoutes(app: any): void {
+export function registerRoutes(app: Moro): void {
 ${renderWelcome('  ')}
 
   // Routes grouped in subfolders are registered here.
@@ -2115,10 +2107,11 @@ data
     const wsSetupContent = `// WebSocket Setup and Configuration
 // Demonstrates ${config.websocketAdapter === 'auto-detect' ? 'auto-detection of' : config.websocketAdapter} adapter usage
 import { createFrameworkLogger } from '@morojs/moro';
+import type { Moro } from '@morojs/moro';
 
 const logger = createFrameworkLogger('WebSocket');
 
-export async function setupWebSockets(app: any): Promise<void> {
+export async function setupWebSockets(app: Moro): Promise<void> {
   try {
     // WebSocket adapter is configured in main app initialization
     // This function can be used for additional WebSocket setup
